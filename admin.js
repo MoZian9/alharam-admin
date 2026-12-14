@@ -222,8 +222,9 @@ function deviceState(d) {
   return 'expired';
 }
 function endInputs(iso) {
-  const d = iso ? new Date(iso) : new Date();
-  const x = isNaN(d.getTime()) ? new Date() : d;
+  /* بلا نهاية: نبدأ من الدقيقة الجاية، عشان ما يطلعش تحذير إن الوقت فات من أول لحظة */
+  const d = iso ? new Date(iso) : new Date(Date.now() + 60000);
+  const x = isNaN(d.getTime()) ? new Date(Date.now() + 60000) : d;
   return { date: x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()), time: pad(x.getHours()) + ':' + pad(x.getMinutes()) };
 }
 function logRow(e) {
@@ -327,7 +328,7 @@ function bindRemoteDevice(id) {
       const t = chosen();
       if (t === null) { hint.textContent = 'اختار التاريخ والوقت.'; return; }
       const grace = t + DAY;
-      hint.innerHTML = t < Date.now()
+      hint.innerHTML = (t + 59000) < Date.now()
         ? '<span style="color:#B3322B">الوقت ده فات. لو ثبّتته، الجهاز هيتقفل على طول، وآخر يوم سماح ' + dt(grace) + '.</span>'
         : 'هيبقى شغال لحد <b>' + dt(t) + '</b>، وآخر يوم سماح <b>' + dt(grace) + '</b>.';
     };

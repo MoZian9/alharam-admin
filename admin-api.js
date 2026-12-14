@@ -80,6 +80,8 @@ const AdminApi = (function () {
   suspend: (id) => rpc('admin_suspend', { p_device: id }),
   enable: (id) => rpc('admin_enable', { p_device: id }),
   setEnd: (id, iso) => rpc('admin_set_end', { p_device: id, p_end: iso }),
+  activateLifetime: (id) => rpc('admin_activate_lifetime', { p_device_id: id }),
+  clearLifetime: (id) => rpc('admin_clear_lifetime', { p_device_id: id }),
   logFor: (id) => select('admin_log', 'device_id=eq.' + id + '&order=at.desc&limit=6&select=action,detail,at'),
   };
 })();

@@ -193,7 +193,7 @@ function remoteLoginScreen() {
 
 function remoteDevicesScreen() {
   const list = R.devices.slice();
-  const st2 = (d) => (d.status === 'suspended' ? 'suspended' : (d.subscription_end && Date.now() <= new Date(d.subscription_end).getTime() ? 'active' : (d.grace_end && Date.now() <= new Date(d.grace_end).getTime() ? 'grace' : (d.subscription_end ? 'expired' : 'pending'))));
+  const st2 = (d) => (d.status === 'suspended' ? 'suspended' : (isLifetime(d) ? 'lifetime' : (d.subscription_end && Date.now() <= new Date(d.subscription_end).getTime() ? 'active' : (d.grace_end && Date.now() <= new Date(d.grace_end).getTime() ? 'grace' : (d.subscription_end ? 'expired' : 'pending')))));
   const active = list.filter((d) => st2(d) === 'active').length;
   return '<div class="wrap">' + topBar() +
     '<div class="card"><div class="row"><span>أجهزة مفعّلة</span><b class="num">' + active + ' من ' + list.length + '</b></div>' +
@@ -201,23 +201,32 @@ function remoteDevicesScreen() {
     (R.error ? '<div class="card"><div class="row"><span>خطأ</span><b style="color:#B3322B">' + esc(R.error) + '</b></div></div>' : '') +
     (list.length ? list.map((d) => {
       const stt = st2(d);
-      const label = { active: 'شغال', grace: 'فترة سماح', expired: 'متوقف', suspended: 'موقوف مؤقتًا', pending: 'مستني الموافقة' }[stt];
-      const cls = { active: 'ok', grace: 'grace', expired: 'off', suspended: 'susp', pending: 'susp' }[stt];
+      const label = STATE_LABEL[stt];
+      const cls = STATE_CLASS[stt];
       return '<button class="card" style="width:100%;text-align:right;border:0;font:inherit;cursor:pointer" data-go="device/' + d.id + '">' +
         '<div class="row" style="border:0;padding:0 0 8px"><b>' + esc(d.name) + '</b><span class="chip ' + cls + '">' + label + '</span></div>' +
         '<div class="row" style="border:0;padding:0;font-size:13px;color:#8B93A1"><span>' + esc(d.phone || 'بدون رقم') + '</span>' +
-        '<span class="num">' + (d.subscription_end ? 'لحد ' + dt(d.subscription_end) : 'مش مفعّل') + '</span></div></button>';
+        '<span class="num">' + (isLifetime(d) ? 'مدى الحياة' : (d.subscription_end ? 'لحد ' + dt(d.subscription_end) : 'مش مفعّل')) + '</span></div></button>';
     }).join('') : '<div class="empty">مفيش أجهزة لسه.</div>') +
     '<button class="btn" id="reload">تحديث القايمة</button></div>';
 }
 
-const END_LABEL = { activate: 'تفعيل', renew: 'تجديد', set_end: 'تحديد نهاية', suspend: 'إيقاف', enable: 'تشغيل', register: 'تسجيل' };
-const STATE_LABEL = { active: 'شغال', grace: 'فترة سماح', expired: 'متوقف', suspended: 'موقوف مؤقتًا', pending: 'مستني الموافقة' };
-const STATE_CLASS = { active: 'ok', grace: 'grace', expired: 'off', suspended: 'susp', pending: 'susp' };
+const END_LABEL = { activate: 'تفعيل', renew: 'تجديد', set_end: 'تحديد نهاية', suspend: 'إيقاف', enable: 'تشغيل', register: 'تسجيل', lifetime_on: 'تفعيل مدى الحياة', lifetime_off: 'إلغاء مدى الحياة' };
+const STATE_LABEL = { active: 'شغال', grace: 'فترة سماح', expired: 'متوقف', suspended: 'موقوف مؤقتًا', pending: 'مستني الموافقة', lifetime: 'مدى الحياة' };
+const STATE_CLASS = { active: 'ok', grace: 'grace', expired: 'off', suspended: 'susp', pending: 'susp', lifetime: 'ok' };
+
+function isLifetime(d) {
+  if (!d) return false;
+  return d.lifetime === true || d.is_lifetime === true || !!d.lifetime_at;
+}
+function endText(d) {
+  return isLifetime(d) ? 'مدى الحياة' : dt(d.subscription_end);
+}
 
 function deviceState(d) {
   const now = Date.now();
   if (d.status === 'suspended') return 'suspended';
+  if (isLifetime(d)) return 'lifetime';
   if (!d.subscription_end) return 'pending';
   if (now <= new Date(d.subscription_end).getTime()) return 'active';
   if (d.grace_end && now <= new Date(d.grace_end).getTime()) return 'grace';
@@ -258,24 +267,40 @@ function setEndCard(d) {
     '</div>';
 }
 
+function renewCard(d) {
+  return '<div class="card"><h1>' + (d.subscription_end ? 'التجديد' : 'التفعيل') + '</h1>' +
+    '<div class="lbl">المبلغ المدفوع</div><input id="rAmount" class="field num" inputmode="decimal" placeholder="0.00">' +
+    '<div class="lbl">عدد الأيام</div><input id="rDays" class="field num" inputmode="numeric" value="30">' +
+    '<div style="display:flex;gap:8px">' +
+    '<button class="btn" id="rGo" style="flex:1.35;margin-top:10px">' + (d.subscription_end ? 'سجّل الدفع وجدّد' : 'فعّل الجهاز') + '</button>' +
+    '<button class="btn ghost" id="rLife" style="flex:1;margin-top:10px;font-size:14px;padding-left:8px;padding-right:8px">تفعيل مدى الحياة</button>' +
+    '</div>' +
+    '<div id="rErr" class="err"></div>' +
+    '<div class="hint">مدى الحياة معناها ترخيص مفتوح بلا تاريخ انتهاء: من غير أيام ومن غير تجديد.</div></div>';
+}
+
+function lifetimeCard(d) {
+  return '<div class="card"><h1>مدى الحياة</h1>' +
+    '<div class="row" style="border:0;padding:0 0 6px"><span>الترخيص</span><b style="color:#0B7A4B">مدى الحياة</b></div>' +
+    '<button class="btn danger" id="rClearLife">إلغاء مدى الحياة</button>' +
+    '<div id="lifeErr" class="err"></div>' +
+    '<div class="hint">لو ألغيته، الجهاز يرجع لترخيص بوقت. من غير نهاية، هيفضل واقف لحد ما تفعّله أو تحدّد له نهاية من تحت. التجديد وتحديد النهاية متاحين بعد كده.</div></div>';
+}
+
 function remoteDeviceScreen(id) {
   const d = R.devices.find((x) => x.id === id);
   if (!d) return remoteDevicesScreen();
   const stKey = deviceState(d);
+  const life = isLifetime(d);
   return '<div class="wrap">' + topBar(true) +
     '<div class="card"><div class="row" style="border:0;padding:0 0 10px"><b style="font-size:17px">' + esc(d.name) + '</b><span class="chip ' + STATE_CLASS[stKey] + '">' + STATE_LABEL[stKey] + '</span></div>' +
     '<div class="row"><span>الموبايل</span><b>' + esc(d.phone || '—') + '</b></div>' +
     '<div class="row"><span>اتفعّل</span><b class="num">' + dt(d.activated_at) + '</b></div>' +
-    '<div class="row"><span>الاشتراك لحد</span><b class="num">' + dt(d.subscription_end) + '</b></div>' +
-    '<div class="row"><span>آخر يوم سماح</span><b class="num">' + dt(d.grace_end) + '</b></div>' +
+    '<div class="row"><span>الاشتراك لحد</span><b class="num">' + (life ? 'مدى الحياة' : dt(d.subscription_end)) + '</b></div>' +
+    (life ? '' : '<div class="row"><span>آخر يوم سماح</span><b class="num">' + dt(d.grace_end) + '</b></div>') +
     '<div class="row"><span>آخر ظهور</span><b class="num">' + dt(d.last_seen_at) + '</b></div>' +
     '<div class="row"><span>نسخة التطبيق</span><b>' + esc(d.app_version || '—') + '</b></div></div>' +
-    '<div class="card"><h1>' + (d.subscription_end ? 'التجديد' : 'التفعيل') + '</h1>' +
-    '<div class="lbl">المبلغ المدفوع</div><input id="rAmount" class="field num" inputmode="decimal" placeholder="0.00">' +
-    '<div class="lbl">عدد الأيام</div><input id="rDays" class="field num" inputmode="numeric" value="30">' +
-    '<button class="btn" id="rGo">' + (d.subscription_end ? 'سجّل الدفع وجدّد' : 'فعّل الجهاز') + '</button>' +
-    '<div id="rErr" class="err"></div></div>' +
-    setEndCard(d) +
+    (life ? lifetimeCard(d) : renewCard(d) + setEndCard(d)) +
     '<div class="card"><h1>التحكم</h1>' +
     (d.status === 'suspended'
       ? '<button class="btn ghost" id="rEnable">رجّع الجهاز يشتغل</button>'
@@ -318,6 +343,23 @@ function bindRemoteDevice(id) {
   if (sus) sus.onclick = async () => { try { await AdminApi.suspend(id); await remoteLoad(); go('device/' + id); } catch (e) { alert(e.message); } };
   const en = document.getElementById('rEnable');
   if (en) en.onclick = async () => { try { await AdminApi.enable(id); await remoteLoad(); go('device/' + id); } catch (e) { alert(e.message); } };
+
+  const lifeBtn = document.getElementById('rLife');
+  if (lifeBtn) lifeBtn.onclick = async () => {
+    const err = document.getElementById('rErr');
+    if (err) err.textContent = '';
+    lifeBtn.disabled = true;
+    try { await AdminApi.activateLifetime(id); R.justSet = null; await remoteLoad(); }
+    catch (e) { if (err) err.textContent = e.message || 'ماحصلش'; lifeBtn.disabled = false; }
+  };
+  const clearLife = document.getElementById('rClearLife');
+  if (clearLife) clearLife.onclick = async () => {
+    const err = document.getElementById('lifeErr');
+    if (err) err.textContent = '';
+    clearLife.disabled = true;
+    try { await AdminApi.clearLifetime(id); R.justSet = null; await remoteLoad(); }
+    catch (e) { if (err) err.textContent = e.message || 'ماحصلش'; clearLife.disabled = false; }
+  };
 
   const endGo = document.getElementById('endGo');
   if (endGo) {

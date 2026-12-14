@@ -91,9 +91,11 @@ function devicesScreen() {
     '</div>';
 }
 
-function topBar() {
+function topBar(back) {
   return '<div class="top"><div class="brand">الهرم<small>صفحة الإدارة</small></div>' +
-    '<button class="out" id="logout">خروج</button></div>';
+    '<div class="tools">' +
+    (back ? '<button class="out" id="backTop" data-back="1">رجوع للأجهزة</button>' : '') +
+    '<button class="out" id="logout">خروج</button></div></div>';
 }
 
 function newDeviceScreen() {
@@ -260,7 +262,7 @@ function remoteDeviceScreen(id) {
   const d = R.devices.find((x) => x.id === id);
   if (!d) return remoteDevicesScreen();
   const stKey = deviceState(d);
-  return '<div class="wrap">' + topBar() +
+  return '<div class="wrap">' + topBar(true) +
     '<div class="card"><div class="row" style="border:0;padding:0 0 10px"><b style="font-size:17px">' + esc(d.name) + '</b><span class="chip ' + STATE_CLASS[stKey] + '">' + STATE_LABEL[stKey] + '</span></div>' +
     '<div class="row"><span>الموبايل</span><b>' + esc(d.phone || '—') + '</b></div>' +
     '<div class="row"><span>اتفعّل</span><b class="num">' + dt(d.activated_at) + '</b></div>' +
@@ -279,7 +281,8 @@ function remoteDeviceScreen(id) {
       ? '<button class="btn ghost" id="rEnable">رجّع الجهاز يشتغل</button>'
       : '<button class="btn danger" id="rSuspend">وقف الجهاز مؤقتًا</button>') + '</div>' +
     '<div class="card"><h1>آخر التغييرات</h1><div id="logBox" style="margin-bottom:-9px"><div class="row"><span>بيحمّل…</span><b>—</b></div></div></div>' +
-    '<div style="height:6px"></div><a class="back" href="#/devices">رجوع للأجهزة</a></div>';
+    '<button class="btn ghost" data-back="1" style="margin-top:12px">رجوع للأجهزة</button>' +
+    '<div style="height:10px"></div></div>';
 }
 
 function bindRemoteLogin() {
@@ -427,6 +430,8 @@ function bindDevice(id) {
 document.addEventListener('click', (e) => {
   const out = e.target.closest && e.target.closest('#logout');
   if (out) { e.preventDefault(); if (remoteReady()) remoteLogout(); else { sessionStorage.removeItem('alharam.admin.in'); render(); } return; }
+  const back = e.target.closest && e.target.closest('[data-back]');
+  if (back) { e.preventDefault(); go('devices'); return; }
   const el = e.target.closest('[data-go]');
   if (el) { go(el.dataset.go); return; }
 });

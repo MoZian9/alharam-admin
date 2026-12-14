@@ -196,12 +196,58 @@ function remoteDevicesScreen() {
     '<button class="btn" id="reload">تحديث القايمة</button></div>';
 }
 
+const END_LABEL = { activate: 'تفعيل', renew: 'تجديد', set_end: 'تحديد نهاية', suspend: 'إيقاف', enable: 'تشغيل', register: 'تسجيل' };
+const STATE_LABEL = { active: 'شغال', grace: 'فترة سماح', expired: 'متوقف', suspended: 'موقوف مؤقتًا', pending: 'مستني الموافقة' };
+const STATE_CLASS = { active: 'ok', grace: 'grace', expired: 'off', suspended: 'susp', pending: 'susp' };
+
+function deviceState(d) {
+  const now = Date.now();
+  if (d.status === 'suspended') return 'suspended';
+  if (!d.subscription_end) return 'pending';
+  if (now <= new Date(d.subscription_end).getTime()) return 'active';
+  if (d.grace_end && now <= new Date(d.grace_end).getTime()) return 'grace';
+  return 'expired';
+}
+function endInputs(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  const x = isNaN(d.getTime()) ? new Date() : d;
+  return { date: x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()), time: pad(x.getHours()) + ':' + pad(x.getMinutes()) };
+}
+function logRow(e) {
+  const det = e.detail || {};
+  let sub = '';
+  if (e.action === 'set_end') sub = 'من ' + (det.previous_end ? dt(det.previous_end) : 'من غير نهاية') + ' لـ ' + dt(det.new_end);
+  else if (det.days != null) sub = det.days + ' يوم' + (det.amount ? ' · ' + money(det.amount) + ' ج' : '');
+  return '<div style="padding:9px 0;border-bottom:1px solid var(--line)">' +
+    '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">' +
+    '<b style="font-size:14px">' + esc(END_LABEL[e.action] || e.action) + '</b>' +
+    '<span class="num" style="font-size:12px;color:#8B93A1;white-space:nowrap">' + dt(e.at) + '</span></div>' +
+    (sub ? '<div class="num" style="font-size:12px;color:#8B93A1;line-height:1.6;margin-top:2px">' + esc(sub) + '</div>' : '') +
+    '</div>';
+}
+
+function setEndCard(d) {
+  const ed = endInputs(d.subscription_end);
+  const just = (R.justSet && R.justSet.deviceId === d.id) ? R.justSet : null;
+  return '<div class="card"><h1>تحديد نهاية الاشتراك</h1>' +
+    '<div class="hint" style="margin-top:0">بيحط النهاية على اللحظة اللي تختارها بالظبط، مش بيزوّد أيام، وبيصلّح أي زيادة.' +
+    (d.subscription_end ? ' النهاية الحالية <b>' + dt(d.subscription_end) + '</b>.' : ' الجهاز لسه من غير نهاية.') + '</div>' +
+    (just ? '<div class="row" style="border:0;padding:6px 0 0"><span style="color:#0B7A4B;font-weight:700">اتحفظ ✓</span><b class="num" style="color:#0B7A4B">لحد ' + dt(just.end) + '</b></div>' : '') +
+    '<div class="lbl">التاريخ</div><input id="endDate" class="field num" type="date" value="' + ed.date + '">' +
+    '<div class="lbl">الوقت</div><input id="endTime" class="field num" type="time" step="60" value="' + ed.time + '">' +
+    '<div id="endHint" class="hint"></div>' +
+    '<button class="btn" id="endGo">ثبّت النهاية على الوقت ده</button>' +
+    '<div id="endErr" class="err"></div>' +
+    '<div class="hint">الوقت بتوقيت الموبايل اللي فاتح منه الصفحة. الجهاز بياخد النهاية دي أول ما يراجع السيرفر، من غير أي خطوة تانية.</div>' +
+    '</div>';
+}
+
 function remoteDeviceScreen(id) {
   const d = R.devices.find((x) => x.id === id);
   if (!d) return remoteDevicesScreen();
-  const stt = d.status === 'suspended' ? 'موقوف مؤقتًا' : (d.subscription_end ? 'مفعّل' : 'مستني الموافقة');
+  const stKey = deviceState(d);
   return '<div class="wrap">' + topBar() +
-    '<div class="card"><div class="row" style="border:0;padding:0 0 10px"><b style="font-size:17px">' + esc(d.name) + '</b><span class="chip ok">' + stt + '</span></div>' +
+    '<div class="card"><div class="row" style="border:0;padding:0 0 10px"><b style="font-size:17px">' + esc(d.name) + '</b><span class="chip ' + STATE_CLASS[stKey] + '">' + STATE_LABEL[stKey] + '</span></div>' +
     '<div class="row"><span>الموبايل</span><b>' + esc(d.phone || '—') + '</b></div>' +
     '<div class="row"><span>اتفعّل</span><b class="num">' + dt(d.activated_at) + '</b></div>' +
     '<div class="row"><span>الاشتراك لحد</span><b class="num">' + dt(d.subscription_end) + '</b></div>' +
@@ -213,10 +259,12 @@ function remoteDeviceScreen(id) {
     '<div class="lbl">عدد الأيام</div><input id="rDays" class="field num" inputmode="numeric" value="30">' +
     '<button class="btn" id="rGo">' + (d.subscription_end ? 'سجّل الدفع وجدّد' : 'فعّل الجهاز') + '</button>' +
     '<div id="rErr" class="err"></div></div>' +
+    setEndCard(d) +
     '<div class="card"><h1>التحكم</h1>' +
     (d.status === 'suspended'
       ? '<button class="btn ghost" id="rEnable">رجّع الجهاز يشتغل</button>'
       : '<button class="btn danger" id="rSuspend">وقف الجهاز مؤقتًا</button>') + '</div>' +
+    '<div class="card"><h1>آخر التغييرات</h1><div id="logBox" style="margin-bottom:-9px"><div class="row"><span>بيحمّل…</span><b>—</b></div></div></div>' +
     '<div style="height:6px"></div><a class="back" href="#/devices">رجوع للأجهزة</a></div>';
 }
 
@@ -253,6 +301,43 @@ function bindRemoteDevice(id) {
   if (sus) sus.onclick = async () => { try { await AdminApi.suspend(id); await remoteLoad(); go('device/' + id); } catch (e) { alert(e.message); } };
   const en = document.getElementById('rEnable');
   if (en) en.onclick = async () => { try { await AdminApi.enable(id); await remoteLoad(); go('device/' + id); } catch (e) { alert(e.message); } };
+
+  const endGo = document.getElementById('endGo');
+  if (endGo) {
+    const dv = document.getElementById('endDate'), tv = document.getElementById('endTime'), hint = document.getElementById('endHint');
+    const chosen = () => {
+      if (!dv.value || !tv.value) return null;
+      const t = new Date(dv.value + 'T' + tv.value + ':00').getTime();
+      return isNaN(t) ? null : t;
+    };
+    const updateHint = () => {
+      const t = chosen();
+      if (t === null) { hint.textContent = 'اختار التاريخ والوقت.'; return; }
+      const grace = t + DAY;
+      hint.innerHTML = t < Date.now()
+        ? '<span style="color:#B3322B">الوقت ده فات. لو ثبّتته، الجهاز هيتقفل على طول، وآخر يوم سماح ' + dt(grace) + '.</span>'
+        : 'هيبقى شغال لحد <b>' + dt(t) + '</b>، وآخر يوم سماح <b>' + dt(grace) + '</b>.';
+    };
+    dv.oninput = updateHint; tv.oninput = updateHint; updateHint();
+    endGo.onclick = async () => {
+      const err = document.getElementById('endErr'); err.textContent = '';
+      const t = chosen();
+      if (t === null) { err.textContent = 'اختار التاريخ والوقت'; return; }
+      endGo.disabled = true;
+      try {
+        const row = await AdminApi.setEnd(id, new Date(t).toISOString());
+        R.justSet = { deviceId: id, end: (row && row.subscription_end) || new Date(t).toISOString() };
+        await remoteLoad();
+      } catch (e) { err.textContent = e.message || 'ماحصلش'; endGo.disabled = false; }
+    };
+  }
+
+  const logBox = document.getElementById('logBox');
+  if (logBox) {
+    AdminApi.logFor(id).then((rows) => {
+      logBox.innerHTML = (rows && rows.length) ? rows.map(logRow).join('') : '<div class="row"><span>مفيش تغييرات مسجلة</span><b>—</b></div>';
+    }).catch((e) => { logBox.innerHTML = '<div class="row"><span>السجل مش راضي يحمّل</span><b style="color:#B3322B">' + esc(e.message) + '</b></div>'; });
+  }
 }
 
 function render() {

@@ -79,6 +79,8 @@ const AdminApi = (function () {
   renew: (id, amount, days) => rpc('admin_renew', { p_device: id, p_amount: amount, p_days: days }),
   suspend: (id) => rpc('admin_suspend', { p_device: id }),
   enable: (id) => rpc('admin_enable', { p_device: id }),
+  setEnd: (id, iso) => rpc('admin_set_end', { p_device: id, p_end: iso }),
+  logFor: (id) => select('admin_log', 'device_id=eq.' + id + '&order=at.desc&limit=6&select=action,detail,at'),
   };
 })();
 

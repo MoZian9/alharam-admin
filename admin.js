@@ -159,6 +159,19 @@ const R = { devices: [], loading: false, error: null, me: null };
 
 function remoteReady() { return typeof AdminApi !== 'undefined' && AdminApi.configured(); }
 
+/* الخروج: يمسح الجلسة فعلاً ويرجّع لصفحة الدخول، من أي صفحة */
+function remoteLogout() {
+  try { AdminApi.signOut(); } catch (e) {}
+  try { sessionStorage.removeItem('alharam.admin.in'); } catch (e) {}
+  R.devices = []; R.error = null; R.loading = false; R.justSet = null;
+  try { location.hash = '#/devices'; } catch (e) {}
+  render();
+}
+function bindChrome() {
+  const rl = document.getElementById('reload');
+  if (rl) rl.onclick = () => remoteLoad();
+}
+
 async function remoteLoad() {
   R.loading = true; R.error = null;
   try {
@@ -345,13 +358,10 @@ function render() {
   if (remoteReady()) {
     const app2 = document.getElementById('app');
     if (!AdminApi.currentUser() || !sessionStorage.getItem('alharam.admin.in')) { app2.innerHTML = remoteLoginScreen(); bindRemoteLogin(); return; }
-    if (!R.devices.length && !R.loading && !R.error) { app2.innerHTML = '<div class="wrap"><div class="empty">بيحمّل…</div></div>'; remoteLoad(); return; }
-    if (r.name === 'device') { app2.innerHTML = remoteDeviceScreen(r.arg); bindRemoteDevice(r.arg); return; }
+    if (!R.devices.length && !R.loading && !R.error) { app2.innerHTML = '<div class="wrap">' + topBar() + '<div class="empty">بيحمّل…</div></div>'; bindChrome(); remoteLoad(); return; }
+    if (r.name === 'device') { app2.innerHTML = remoteDeviceScreen(r.arg); bindRemoteDevice(r.arg); bindChrome(); return; }
     app2.innerHTML = remoteDevicesScreen();
-    const rl = document.getElementById('reload');
-    if (rl) rl.onclick = () => remoteLoad();
-    const lo = document.getElementById('logout');
-    if (lo) lo.onclick = () => { AdminApi.signOut(); sessionStorage.removeItem('alharam.admin.in'); render(); };
+    bindChrome();
     return;
   }
   const app = document.getElementById('app');
@@ -360,7 +370,6 @@ function render() {
   if (r.name === 'device') { app.innerHTML = deviceScreen(r.arg); bindDevice(r.arg); return; }
   if (r.name === 'new') { app.innerHTML = newDeviceScreen(); bindNew(); return; }
   app.innerHTML = devicesScreen();
-  document.getElementById('logout').onclick = () => { sessionStorage.removeItem('alharam.admin.in'); render(); };
 }
 
 function bindLogin(first) {
@@ -415,6 +424,8 @@ function bindDevice(id) {
 }
 
 document.addEventListener('click', (e) => {
+  const out = e.target.closest && e.target.closest('#logout');
+  if (out) { e.preventDefault(); if (remoteReady()) remoteLogout(); else { sessionStorage.removeItem('alharam.admin.in'); render(); } return; }
   const el = e.target.closest('[data-go]');
   if (el) { go(el.dataset.go); return; }
 });

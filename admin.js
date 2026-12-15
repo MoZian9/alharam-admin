@@ -283,19 +283,52 @@ function renewCard(d) {
 function lifetimeCard(d) {
   return '<div class="card"><h1>مدى الحياة</h1>' +
     '<div class="row" style="border:0;padding:0 0 6px"><span>الترخيص</span><b style="color:#0B7A4B">مدى الحياة</b></div>' +
-    '<div class="lbl" style="margin-top:0">تحويله لاشتراك بوقت</div>' +
-    '<div style="display:flex;gap:8px">' +
-    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">عدد الأيام</div><input id="swDays" class="field num" inputmode="numeric" value="30"></div>' +
-    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">المبلغ المدفوع</div><input id="swAmount" class="field num" inputmode="decimal" placeholder="0.00"></div>' +
-    '</div>' +
-    '<div id="swSay" class="hint" style="color:#111827;font-weight:600" data-susp="' + ((d.status === 'suspended' || d.suspended_at) ? '1' : '0') + '"></div>' +
-    '<button class="btn" id="swGo">تحويل لاشتراك بوقت</button>' +
-    '<div id="swErr" class="err"></div>' +
-    '<div class="hint">بيتم في خطوة واحدة: مدى الحياة بيتوقف والاشتراك بيبدأ من دلوقتي. الجهاز بيفضل شغال ومش بيرجع «مستني الموافقة» في النص.</div>' +
-    '<div style="height:8px"></div>' +
-    '<button class="btn danger" id="rClearLife">إلغاء مدى الحياة</button>' +
+    '<button class="btn" id="swOpen">تحويل لاشتراك مدفوع</button>' +
+    '<button class="btn danger" id="rClearLife" style="margin-top:8px">إلغاء مدى الحياة</button>' +
     '<div id="lifeErr" class="err"></div>' +
-    '<div class="hint">«إلغاء مدى الحياة» لوحده بيسيب الجهاز من غير نهاية، فبيفضل واقف لحد ما تفعّله. لو عايزه يفضل شغال، استخدم «تحويل لاشتراك بوقت» فوق.</div></div>';
+    '<div class="hint">«تحويل لاشتراك مدفوع» بيسألك عدد الأيام والمبلغ، وبعدها مدى الحياة بيتوقف والاشتراك بيبدأ من دلوقتي في خطوة واحدة، فالجهاز بيفضل شغال ومش بيرجع «مستني الموافقة». «إلغاء مدى الحياة» لوحده بيسيب الجهاز من غير نهاية، فبيفضل واقف لحد ما تفعّله.</div></div>';
+}
+
+/* طلب التحويل: شيت صغير فيه عدد الأيام والمبلغ */
+function openSwitchSheet(d, done) {
+  const susp = (d.status === 'suspended' || !!d.suspended_at);
+  const wrap = document.createElement('div');
+  wrap.id = 'swSheet';
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:12px';
+  wrap.innerHTML = '<div style="background:#fff;border-radius:20px;padding:16px;width:100%;max-width:520px;max-height:90vh;overflow:auto">' +
+    '<h1 style="font-size:16px;margin:0 0 10px">تحويل لاشتراك مدفوع</h1>' +
+    '<div style="font-size:14px;line-height:1.75;color:#111827">هيوقف مدى الحياة ويحوّل الجهاز لاشتراك بعدد أيام' +
+    (susp ? '<span style="color:#B3322B;display:block">والجهاز الموقوف هيرجع شغال بالتحويل ده</span>' : '') + '</div>' +
+    '<div style="display:flex;gap:8px;margin-top:12px">' +
+    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">عدد الأيام</div><input id="swDays" class="field num" inputmode="numeric" value="30"></div>' +
+    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">المبلغ</div><input id="swAmount" class="field num" inputmode="decimal" value="0"></div>' +
+    '</div>' +
+    '<div id="swErr" class="err"></div>' +
+    '<button class="btn" id="swGo">تأكيد التحويل</button>' +
+    '<button class="btn ghost" id="swCancel" style="margin-top:8px">إلغاء</button>' +
+    '</div>';
+  document.body.appendChild(wrap);
+  const daysEl = wrap.querySelector('#swDays'), amountEl = wrap.querySelector('#swAmount');
+  const err = wrap.querySelector('#swErr'), goBtn = wrap.querySelector('#swGo');
+  const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+  wrap.querySelector('#swCancel').onclick = close;
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  goBtn.onclick = async () => {
+    err.textContent = '';
+    const n = Number((daysEl.value || '').trim());
+    if (!isFinite(n) || Math.round(n) !== n || n < 1 || n > 365) { err.textContent = 'عدد الأيام لازم يكون من 1 لـ 365.'; return; }
+    const amount = Number((amountEl.value || '0').trim() || 0);
+    if (!isFinite(amount) || amount < 0) { err.textContent = 'المبلغ لازم يكون رقم صفر أو أكتر.'; return; }
+    goBtn.disabled = true;
+    try {
+      const row = await AdminApi.switchToDated(d.id, n, amount);
+      close();
+      done(row, n);
+    } catch (e) {
+      err.textContent = (e && e.status === 401) ? 'الجلسة خلصت، سجّل الدخول تاني.' : ((e && e.message) || 'ماحصلش');
+      goBtn.disabled = false;
+    }
+  };
 }
 
 function remoteDeviceScreen(id) {
@@ -363,43 +396,15 @@ function bindRemoteDevice(id) {
     try { await AdminApi.activateLifetime(id); R.justSet = null; await remoteLoad(); }
     catch (e) { if (err) err.textContent = e.message || 'ماحصلش'; lifeBtn.disabled = false; }
   };
-  const swGo = document.getElementById('swGo');
-  if (swGo) {
-    const daysEl = document.getElementById('swDays'), amountEl = document.getElementById('swAmount');
-    const say = document.getElementById('swSay'), swErr = document.getElementById('swErr');
-    const daysOf = () => { const n = Number((daysEl.value || '').trim()); return (isFinite(n) && Math.round(n) === n) ? n : NaN; };
-    const paint = () => {
-      const n = daysOf();
-      if (!isFinite(n) || n < 1 || n > 365) {
-        say.textContent = 'عدد الأيام لازم يكون من 1 لـ 365.';
-        say.style.color = '#B3322B';
-        swGo.disabled = true;
-        return;
-      }
-      say.style.color = '#111827';
-      say.innerHTML = 'هيوقف مدى الحياة ويحوّل الجهاز لاشتراك ' + n + ' يوم' +
-        (say.dataset.susp === '1' ? '<span style="color:#B3322B;display:block;margin-top:4px">الجهاز موقوف مؤقتًا دلوقتي، والتحويل ده هيرجّعه يشتغل على طول.</span>' : '');
-      swGo.disabled = false;
-    };
-    daysEl.oninput = paint; amountEl.oninput = paint; paint();
-    swGo.onclick = async () => {
-      swErr.textContent = '';
-      const n = daysOf();
-      if (!isFinite(n) || n < 1 || n > 365) { swErr.textContent = 'عدد الأيام لازم يكون من 1 لـ 365.'; return; }
-      const amount = Number((amountEl.value || '0').trim() || 0);
-      if (!isFinite(amount) || amount < 0) { swErr.textContent = 'المبلغ لازم يكون رقم صفر أو أكتر.'; return; }
-      swGo.disabled = true;
-      try {
-        const row = await AdminApi.switchToDated(id, n, amount);
-        R.justSet = { deviceId: id, end: (row && row.subscription_end) || null };
-        await remoteLoad();
-      } catch (e) {
-        const msg = (e && e.message) || 'ماحصلش';
-        swErr.textContent = (e && e.status === 401) ? 'الجلسة خلصت، سجّل الدخول تاني.' : msg;
-        swGo.disabled = false;
-      }
-    };
-  }
+  const swOpen = document.getElementById('swOpen');
+  if (swOpen) swOpen.onclick = () => {
+    const d = R.devices.find((x) => x.id === id);
+    if (!d) return;
+    openSwitchSheet(d, async (row) => {
+      R.justSet = { deviceId: id, end: (row && row.subscription_end) || null };
+      await remoteLoad();
+    });
+  };
 
   const clearLife = document.getElementById('rClearLife');
   if (clearLife) clearLife.onclick = async () => {

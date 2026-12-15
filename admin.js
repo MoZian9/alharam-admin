@@ -211,7 +211,7 @@ function remoteDevicesScreen() {
     '<button class="btn" id="reload">تحديث القايمة</button></div>';
 }
 
-const END_LABEL = { activate: 'تفعيل', renew: 'تجديد', set_end: 'تحديد نهاية', suspend: 'إيقاف', enable: 'تشغيل', register: 'تسجيل', lifetime_on: 'تفعيل مدى الحياة', lifetime_off: 'إلغاء مدى الحياة' };
+const END_LABEL = { activate: 'تفعيل', renew: 'تجديد', set_end: 'تحديد نهاية', suspend: 'إيقاف', enable: 'تشغيل', register: 'تسجيل', lifetime_on: 'تفعيل مدى الحياة', lifetime_off: 'إلغاء مدى الحياة', switch_to_dated: 'تحويل لاشتراك بوقت' };
 const STATE_LABEL = { active: 'شغال', grace: 'فترة سماح', expired: 'متوقف', suspended: 'موقوف مؤقتًا', pending: 'مستني الموافقة', lifetime: 'مدى الحياة' };
 const STATE_CLASS = { active: 'ok', grace: 'grace', expired: 'off', suspended: 'susp', pending: 'susp', lifetime: 'ok' };
 
@@ -242,6 +242,7 @@ function logRow(e) {
   const det = e.detail || {};
   let sub = '';
   if (e.action === 'set_end') sub = 'من ' + (det.previous_end ? dt(det.previous_end) : 'من غير نهاية') + ' لـ ' + dt(det.new_end);
+  else if (e.action === 'switch_to_dated') sub = det.days + ' يوم' + (det.amount ? ' · ' + money(det.amount) + ' ج' : '') + (det.new_end ? ' · لحد ' + dt(det.new_end) : '');
   else if (det.days != null) sub = det.days + ' يوم' + (det.amount ? ' · ' + money(det.amount) + ' ج' : '');
   return '<div style="padding:9px 0;border-bottom:1px solid var(--line)">' +
     '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">' +
@@ -282,9 +283,19 @@ function renewCard(d) {
 function lifetimeCard(d) {
   return '<div class="card"><h1>مدى الحياة</h1>' +
     '<div class="row" style="border:0;padding:0 0 6px"><span>الترخيص</span><b style="color:#0B7A4B">مدى الحياة</b></div>' +
+    '<div class="lbl" style="margin-top:0">تحويله لاشتراك بوقت</div>' +
+    '<div style="display:flex;gap:8px">' +
+    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">عدد الأيام</div><input id="swDays" class="field num" inputmode="numeric" value="30"></div>' +
+    '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">المبلغ المدفوع</div><input id="swAmount" class="field num" inputmode="decimal" placeholder="0.00"></div>' +
+    '</div>' +
+    '<div id="swSay" class="hint" style="color:#111827;font-weight:600"></div>' +
+    '<button class="btn" id="swGo">تحويل لاشتراك بوقت</button>' +
+    '<div id="swErr" class="err"></div>' +
+    '<div class="hint">بيتم في خطوة واحدة: مدى الحياة بيتوقف والاشتراك بيبدأ من دلوقتي. الجهاز بيفضل شغال ومش بيرجع «مستني الموافقة» في النص.</div>' +
+    '<div style="height:8px"></div>' +
     '<button class="btn danger" id="rClearLife">إلغاء مدى الحياة</button>' +
     '<div id="lifeErr" class="err"></div>' +
-    '<div class="hint">لو ألغيته، الجهاز يرجع لترخيص بوقت. من غير نهاية، هيفضل واقف لحد ما تفعّله أو تحدّد له نهاية من تحت. التجديد وتحديد النهاية متاحين بعد كده.</div></div>';
+    '<div class="hint">«إلغاء مدى الحياة» لوحده بيسيب الجهاز من غير نهاية، فبيفضل واقف لحد ما تفعّله. لو عايزه يفضل شغال، استخدم «تحويل لاشتراك بوقت» فوق.</div></div>';
 }
 
 function remoteDeviceScreen(id) {
@@ -352,6 +363,43 @@ function bindRemoteDevice(id) {
     try { await AdminApi.activateLifetime(id); R.justSet = null; await remoteLoad(); }
     catch (e) { if (err) err.textContent = e.message || 'ماحصلش'; lifeBtn.disabled = false; }
   };
+  const swGo = document.getElementById('swGo');
+  if (swGo) {
+    const daysEl = document.getElementById('swDays'), amountEl = document.getElementById('swAmount');
+    const say = document.getElementById('swSay'), swErr = document.getElementById('swErr');
+    const daysOf = () => { const n = Number((daysEl.value || '').trim()); return (isFinite(n) && Math.round(n) === n) ? n : NaN; };
+    const paint = () => {
+      const n = daysOf();
+      if (!isFinite(n) || n < 1 || n > 365) {
+        say.textContent = 'عدد الأيام لازم يكون من 1 لـ 365.';
+        say.style.color = '#B3322B';
+        swGo.disabled = true;
+        return;
+      }
+      say.style.color = '#111827';
+      say.textContent = 'هيوقف مدى الحياة ويحوّل الجهاز لاشتراك ' + n + ' يوم';
+      swGo.disabled = false;
+    };
+    daysEl.oninput = paint; amountEl.oninput = paint; paint();
+    swGo.onclick = async () => {
+      swErr.textContent = '';
+      const n = daysOf();
+      if (!isFinite(n) || n < 1 || n > 365) { swErr.textContent = 'عدد الأيام لازم يكون من 1 لـ 365.'; return; }
+      const amount = Number((amountEl.value || '0').trim() || 0);
+      if (!isFinite(amount) || amount < 0) { swErr.textContent = 'المبلغ لازم يكون رقم صفر أو أكتر.'; return; }
+      swGo.disabled = true;
+      try {
+        const row = await AdminApi.switchToDated(id, n, amount);
+        R.justSet = { deviceId: id, end: (row && row.subscription_end) || null };
+        await remoteLoad();
+      } catch (e) {
+        const msg = (e && e.message) || 'ماحصلش';
+        swErr.textContent = (e && e.status === 401) ? 'الجلسة خلصت، سجّل الدخول تاني.' : msg;
+        swGo.disabled = false;
+      }
+    };
+  }
+
   const clearLife = document.getElementById('rClearLife');
   if (clearLife) clearLife.onclick = async () => {
     const err = document.getElementById('lifeErr');

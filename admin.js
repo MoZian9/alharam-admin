@@ -288,7 +288,7 @@ function lifetimeCard(d) {
     '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">عدد الأيام</div><input id="swDays" class="field num" inputmode="numeric" value="30"></div>' +
     '<div style="flex:1"><div class="lbl" style="margin:0 0 6px">المبلغ المدفوع</div><input id="swAmount" class="field num" inputmode="decimal" placeholder="0.00"></div>' +
     '</div>' +
-    '<div id="swSay" class="hint" style="color:#111827;font-weight:600"></div>' +
+    '<div id="swSay" class="hint" style="color:#111827;font-weight:600" data-susp="' + ((d.status === 'suspended' || d.suspended_at) ? '1' : '0') + '"></div>' +
     '<button class="btn" id="swGo">تحويل لاشتراك بوقت</button>' +
     '<div id="swErr" class="err"></div>' +
     '<div class="hint">بيتم في خطوة واحدة: مدى الحياة بيتوقف والاشتراك بيبدأ من دلوقتي. الجهاز بيفضل شغال ومش بيرجع «مستني الموافقة» في النص.</div>' +
@@ -377,7 +377,8 @@ function bindRemoteDevice(id) {
         return;
       }
       say.style.color = '#111827';
-      say.textContent = 'هيوقف مدى الحياة ويحوّل الجهاز لاشتراك ' + n + ' يوم';
+      say.innerHTML = 'هيوقف مدى الحياة ويحوّل الجهاز لاشتراك ' + n + ' يوم' +
+        (say.dataset.susp === '1' ? '<span style="color:#B3322B;display:block;margin-top:4px">الجهاز موقوف مؤقتًا دلوقتي، والتحويل ده هيرجّعه يشتغل على طول.</span>' : '');
       swGo.disabled = false;
     };
     daysEl.oninput = paint; amountEl.oninput = paint; paint();
